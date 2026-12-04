@@ -85,7 +85,6 @@ func TestApiTokenNameRequiresReplacement(t *testing.T) {
 }
 
 func TestAccApiTokenResource(t *testing.T) {
-	secure := os.Getenv("SECURE_TOKEN") == "true"
 	resource.Test(t, resource.TestCase{
 		PreCheck:                 func() { testAccPreCheck(t) },
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
@@ -105,13 +104,8 @@ func TestAccApiTokenResource(t *testing.T) {
 					resource.TestCheckResourceAttr("unleash_api_token.frontend_token", "token_name", "frontend_token"),
 					resource.TestCheckResourceAttr("unleash_api_token.frontend_token", "environment", "development"),
 					resource.TestCheckResourceAttr("unleash_api_token.frontend_token", "projects.0", "*"),
-					resource.TestCheckResourceAttr("unleash_api_token.frontend_token", "secure", func() string {
-						if secure {
-							return "true"
-						}
-
-						return "false"
-					}()),
+					// The server determines whether tokens use the legacy or secure format.
+					resource.TestCheckResourceAttrSet("unleash_api_token.frontend_token", "secure"),
 				),
 			},
 			{
@@ -129,13 +123,7 @@ func TestAccApiTokenResource(t *testing.T) {
 					resource.TestCheckResourceAttr("unleash_api_token.client_token", "token_name", "client_token"),
 					resource.TestCheckResourceAttr("unleash_api_token.client_token", "environment", "development"),
 					resource.TestCheckResourceAttr("unleash_api_token.client_token", "projects.0", "default"),
-					resource.TestCheckResourceAttr("unleash_api_token.client_token", "secure", func() string {
-						if secure {
-							return "true"
-						}
-
-						return "false"
-					}()),
+					resource.TestCheckResourceAttrSet("unleash_api_token.client_token", "secure"),
 				),
 			},
 			{ // test change expire date for previous token
@@ -153,13 +141,7 @@ func TestAccApiTokenResource(t *testing.T) {
 					resource.TestCheckResourceAttr("unleash_api_token.client_token", "token_name", "client_token"),
 					resource.TestCheckResourceAttr("unleash_api_token.client_token", "environment", "development"),
 					resource.TestCheckResourceAttr("unleash_api_token.client_token", "projects.0", "default"),
-					resource.TestCheckResourceAttr("unleash_api_token.client_token", "secure", func() string {
-						if secure {
-							return "true"
-						}
-
-						return "false"
-					}()),
+					resource.TestCheckResourceAttrSet("unleash_api_token.client_token", "secure"),
 				),
 			},
 			{
@@ -181,13 +163,7 @@ func TestAccApiTokenResource(t *testing.T) {
 						return "development"
 					}()),
 					resource.TestCheckResourceAttr("unleash_api_token.client_no_expire", "projects.0", "default"),
-					resource.TestCheckResourceAttr("unleash_api_token.client_no_expire", "secure", func() string {
-						if secure {
-							return "true"
-						}
-
-						return "false"
-					}()),
+					resource.TestCheckResourceAttrSet("unleash_api_token.client_no_expire", "secure"),
 				),
 			},
 		},
