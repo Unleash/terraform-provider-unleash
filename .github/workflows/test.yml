@@ -62,19 +62,18 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # list whatever Terraform versions here you would like to support
+        # Keep the oldest tested CLI and the local mise series alongside the two latest stable series.
         terraform:
           - "1.0.*"
-          - "1.1.*"
-          - "1.2.*"
-          - "1.3.*"
           - "1.4.*"
+          - "1.16.*"
+          - "1.17.*"
         edition: [enterprise, server]
         unleash: ["6", "7", "latest"]
         unleash-plan:
           - ""
         include:
-          - terraform: "1.4.*"
+          - terraform: "1.17.*"
             edition: enterprise
             unleash: "latest"
             unleash-plan: "pro"
