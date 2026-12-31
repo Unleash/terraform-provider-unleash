@@ -76,13 +76,20 @@ func (d *projectDataSource) Schema(_ context.Context, _ datasource.SchemaRequest
 	}
 }
 
+// Keep settings enabled because both the resource and data source need project mode.
+func projectListRequest(ctx context.Context, client *unleash.APIClient) unleash.ApiGetProjectsRequest {
+	return client.ProjectsAPI.GetProjects(ctx).Projections(
+		"-favorites,-health,-features,-members,-owners,-onboarding,-cleanup,-usage,-activity",
+	)
+}
+
 func (d *projectDataSource) Read(ctx context.Context, req datasource.ReadRequest, resp *datasource.ReadResponse) {
 	tflog.Debug(ctx, "Preparing to read project data source")
 	var state projectDataSourceModel
 
 	resp.Diagnostics.Append(req.Config.Get(ctx, &state)...)
 
-	projects, api_response, err := d.client.ProjectsAPI.GetProjects(ctx).Execute()
+	projects, api_response, err := projectListRequest(ctx, d.client).Execute()
 
 	if !ValidateApiResponse(api_response, 200, &resp.Diagnostics, err) {
 		return

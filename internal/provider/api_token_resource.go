@@ -179,12 +179,16 @@ func (r *apiTokenResource) Create(ctx context.Context, req resource.CreateReques
 	}
 
 	// Update model with response
-	tflog.Debug(ctx, fmt.Sprintf("Created token: %+v", token))
+	secret := token.GetSecret()
+	if secret == "" {
+		resp.Diagnostics.AddError("Missing API token secret", "Unleash created the token but did not return its secret. Check for an existing token before retrying.")
+		return
+	}
 	var newState apiTokenResourceModel
-	newState.Secret = types.StringValue(token.Secret)
+	newState.Secret = types.StringValue(secret)
 	newState.TokenName = types.StringValue(token.TokenName)
 	newState.Type = types.StringValue(token.Type)
-	identifier, found := extractIdentifier(token.Secret)
+	identifier, found := extractIdentifier(secret)
 	if found {
 		newState.Secure = types.BoolValue(true)
 		newState.Identifier = types.StringValue(identifier)
@@ -246,11 +250,15 @@ func (r *apiTokenResource) Read(ctx context.Context, req resource.ReadRequest, r
 	for _, t := range tokens.Tokens {
 		// When v2 tokens are returned from the /api/admin/api-tokens endpoint, the secret field only contains the identifier.
 		// Our state has saved the identifier to the Identifier property. Our state secret field still contains the full token, so terraform can pass this on
-		if t.Secret == state.Identifier.ValueString() {
+		secret := t.GetSecret()
+		if secret == "" {
+			continue
+		}
+		if secret == state.Identifier.ValueString() {
 			token = &t
 			state.Secure = types.BoolValue(true)
 			break
-		} else if t.Secret == state.Secret.ValueString() {
+		} else if secret == state.Secret.ValueString() {
 			token = &t
 			state.Secure = types.BoolValue(false)
 			break
@@ -258,7 +266,7 @@ func (r *apiTokenResource) Read(ctx context.Context, req resource.ReadRequest, r
 	}
 
 	if token == nil {
-		tflog.Warn(ctx, fmt.Sprintf("API token with secret %s not found, removing from state", state.Secret.ValueString()))
+		tflog.Warn(ctx, "API token not found, removing from state")
 		resp.State.RemoveResource(ctx)
 		return
 	}
@@ -268,9 +276,9 @@ func (r *apiTokenResource) Read(ctx context.Context, req resource.ReadRequest, r
 	// so we can't acquire tokens into our state if using v2, they must be created by Terraform if we want to control them
 
 	if state.Secure.ValueBool() {
-		state.Identifier = types.StringValue(token.Secret)
+		state.Identifier = types.StringValue(token.GetSecret())
 	} else {
-		state.Secret = types.StringValue(token.Secret)
+		state.Secret = types.StringValue(token.GetSecret())
 		state.Identifier = types.StringNull()
 	}
 	if token.Environment != nil {
