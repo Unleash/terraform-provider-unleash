@@ -179,12 +179,20 @@ func (r *apiTokenResource) Create(ctx context.Context, req resource.CreateReques
 	}
 
 	// Update model with response
-	tflog.Debug(ctx, fmt.Sprintf("Created token: %+v", token))
+	secret := token.GetSecret()
+	if secret == "" {
+		resp.Diagnostics.AddError("Missing API token secret", "Unleash created the token but did not return its secret. Check for an existing token before retrying.")
+		return
+	}
 	var newState apiTokenResourceModel
-	newState.Secret = types.StringValue(token.Secret)
+	newState.Secret = types.StringValue(secret)
 	newState.TokenName = types.StringValue(token.TokenName)
 	newState.Type = types.StringValue(token.Type)
-	identifier, found := extractIdentifier(token.Secret)
+	identifier, found := extractIdentifier(secret)
+	if token.GetSecure() && !found {
+		resp.Diagnostics.AddError("Missing secure token selector", "The created secure token has an unrecognized format. Check for an existing token before retrying.")
+		return
+	}
 	if found {
 		newState.Secure = types.BoolValue(true)
 		newState.Identifier = types.StringValue(identifier)
@@ -214,11 +222,6 @@ func (r *apiTokenResource) Create(ctx context.Context, req resource.CreateReques
 	}
 
 	// Set state
-	if resp.Diagnostics.HasError() {
-		fmt.Printf("Before set state: %+v\n", newState)
-		tflog.Debug(ctx, fmt.Sprintf("Before set state: %+v", newState))
-		return
-	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &newState)...)
 	if resp.Diagnostics.HasError() {
 		tflog.Debug(ctx, "After set state")
@@ -242,37 +245,23 @@ func (r *apiTokenResource) Read(ctx context.Context, req resource.ReadRequest, r
 		return
 	}
 
+	// Lists expose the v2 selector or the v1 secret in the same field.
+	// Preserve the full credential saved at creation in Terraform state.
+	identifier := state.GetTokenIdentifier()
 	var token *unleash.ApiTokenSchema
-	for _, t := range tokens.Tokens {
-		// When v2 tokens are returned from the /api/admin/api-tokens endpoint, the secret field only contains the identifier.
-		// Our state has saved the identifier to the Identifier property. Our state secret field still contains the full token, so terraform can pass this on
-		if t.Secret == state.Identifier.ValueString() {
-			token = &t
-			state.Secure = types.BoolValue(true)
-			break
-		} else if t.Secret == state.Secret.ValueString() {
-			token = &t
-			state.Secure = types.BoolValue(false)
+	for i := range tokens.Tokens {
+		if identifier != "" && tokens.Tokens[i].GetSecret() == identifier {
+			token = &tokens.Tokens[i]
 			break
 		}
 	}
 
 	if token == nil {
-		tflog.Warn(ctx, fmt.Sprintf("API token with secret %s not found, removing from state", state.Secret.ValueString()))
+		tflog.Warn(ctx, "API token not found, removing from state")
 		resp.State.RemoveResource(ctx)
 		return
 	}
 
-	// Update model with response
-	// If we're a v2 token, we can't overwrite the state secret, because the response no longer contains the full secret
-	// so we can't acquire tokens into our state if using v2, they must be created by Terraform if we want to control them
-
-	if state.Secure.ValueBool() {
-		state.Identifier = types.StringValue(token.Secret)
-	} else {
-		state.Secret = types.StringValue(token.Secret)
-		state.Identifier = types.StringNull()
-	}
 	if token.Environment != nil {
 		state.Environment = types.StringValue(*token.Environment)
 	} else {
@@ -326,7 +315,11 @@ func (r *apiTokenResource) Update(ctx context.Context, req resource.UpdateReques
 	}
 	updateApiTokenSchema := *unleash.NewUpdateApiTokenSchema(expire)
 
-	req.State.Get(ctx, &state) // the id is part of the state, not the plan, this is how we get its value
+	// The selector or legacy secret comes from prior state, not the plan.
+	resp.Diagnostics.Append(req.State.Get(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
 
 	api_response, err := r.client.APITokensAPI.UpdateApiToken(ctx, state.GetTokenIdentifier()).UpdateApiTokenSchema(updateApiTokenSchema).Execute()
 	if !ValidateApiResponse(api_response, 200, &resp.Diagnostics, err) {

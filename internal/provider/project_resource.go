@@ -215,7 +215,7 @@ func (r *projectResource) Read(ctx context.Context, req resource.ReadRequest, re
 	}
 
 	projectId := state.Id.ValueString()
-	projects, api_response, err := r.client.ProjectsAPI.GetProjects(ctx).Execute()
+	projects, api_response, err := projectListRequest(ctx, r.client).Execute()
 
 	if !ValidateApiResponse(api_response, 200, &resp.Diagnostics, err) {
 		return
@@ -313,7 +313,10 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 	}
 
 	// our update doesn't return the project, so we need to re-read it
-	projects, api_response, err := r.client.ProjectsAPI.GetProjects(ctx).Execute()
+	projects, api_response, err := projectListRequest(ctx, r.client).Execute()
+	if !ValidateApiResponse(api_response, 200, &resp.Diagnostics, err) {
+		return
+	}
 
 	var project unleash.ProjectSchema
 	for _, p := range projects.Projects {
@@ -321,16 +324,12 @@ func (r *projectResource) Update(ctx context.Context, req resource.UpdateRequest
 			project = p
 		}
 	}
-	if !ValidateApiResponse(api_response, 200, &resp.Diagnostics, err) {
-		return
-	}
-
 	plan.Id = types.StringValue(fmt.Sprintf("%v", project.Id))
 	plan.Name = types.StringValue(fmt.Sprintf("%v", project.Name))
 
 	setModelMode(project.Mode, &plan)
 
-	if project.Description.IsSet() {
+	if project.Description.IsSet() && project.Description.Get() != nil {
 		plan.Description = types.StringValue(*project.Description.Get())
 	} else {
 		plan.Description = types.StringNull()

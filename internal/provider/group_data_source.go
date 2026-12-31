@@ -186,7 +186,7 @@ func (d *groupDataSource) fetchGroupByID(ctx context.Context, lookup groupLookup
 }
 
 func (d *groupDataSource) fetchGroupByName(ctx context.Context, name string, resp *datasource.ReadResponse) (*unleash.GroupSchema, bool) {
-	groups, apiResponse, err := d.client.UsersAPI.GetGroups(ctx).Execute()
+	groups, apiResponse, err := d.client.UsersAPI.GetGroups(ctx).Projections("-users,-projects").Execute()
 	if !ValidateApiResponse(apiResponse, 200, &resp.Diagnostics, err) {
 		return nil, false
 	}
