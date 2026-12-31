@@ -55,7 +55,7 @@ jobs:
 
   # Run acceptance tests in a matrix with Terraform CLI versions
   test:
-    name: Acc Tests (TF ${{ matrix.terraform }}, ${{ contains(matrix.docker-image, 'unleash-enterprise') && 'enterprise' || 'oss' }}, Unleash ${{ endsWith(matrix.docker-image, ':latest') && 'latest' || endsWith(matrix.docker-image, ':6') && '6' || '5' }}${{ matrix.unleash-plan && format(', plan={0}', matrix.unleash-plan) || '' }})
+    name: Acc Tests (TF ${{ matrix.terraform }}, ${{ matrix.edition == 'enterprise' && 'enterprise' || 'oss' }}, Unleash ${{ matrix.unleash }}${{ matrix.unleash-plan && format(', plan={0}', matrix.unleash-plan) || '' }})
     needs: [build]
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -69,17 +69,14 @@ jobs:
           - "1.2.*"
           - "1.3.*"
           - "1.4.*"
-        docker-image:
-          - "unleashorg/unleash-server:5"
-          - "unleashorg/unleash-enterprise:6"
-          - "unleashorg/unleash-server:6"
-          - "unleashorg/unleash-enterprise:latest"
-          - "unleashorg/unleash-server:latest"
+        edition: [enterprise, server]
+        unleash: ["6", "7", "latest"]
         unleash-plan:
           - ""
         include:
           - terraform: "1.4.*"
-            docker-image: "unleashorg/unleash-enterprise:latest"
+            edition: enterprise
+            unleash: "latest"
             unleash-plan: "pro"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -92,18 +89,18 @@ jobs:
           terraform_version: ${{ matrix.terraform }}
           terraform_wrapper: false
       - run: go mod download
-      - name: Start ${{ matrix.docker-image }} instance
+      - name: Start unleashorg/unleash-${{ matrix.edition }}:${{ matrix.unleash }} instance
         run: docker compose up -d --wait -t 90
         env:
-          UNLEASH_DOCKER_IMAGE: ${{ matrix.docker-image }}
+          UNLEASH_DOCKER_IMAGE: unleashorg/unleash-${{ matrix.edition }}:${{ matrix.unleash }}
           UNLEASH_DEV_LICENSE: ${{ secrets.UNLEASH_DEV_LICENSE }}
       - name: Define default environment for old versions compatibility
         run: echo "DEFAULT_ENVIRONMENT=default" >> $GITHUB_ENV
-        if: endsWith(matrix.docker-image, ':5') || endsWith(matrix.docker-image, ':6')
+        if: matrix.unleash == '6'
       - run: go test -v -cover ./internal/provider/
         env:
           TF_ACC: "1"
           #TF_LOG: "debug"
-          UNLEASH_ENTERPRISE: "${{ contains(matrix.docker-image, 'unleash-enterprise') }}"
+          UNLEASH_ENTERPRISE: "${{ matrix.edition == 'enterprise' }}"
           UNLEASH_PLAN: ${{ matrix.unleash-plan }}
         timeout-minutes: 3
